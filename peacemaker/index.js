@@ -4,6 +4,7 @@ const {
   DisconnectReason,
   fetchLatestBaileysVersion,
   jidDecode,
+  Browsers,
   getContentType,
   jidNormalizedUser
 } = require("@whiskeysockets/baileys");
@@ -41,13 +42,19 @@ async function startPeace() {
   const { state, saveCreds } = await useMultiFileAuthState("session");
   const { version } = await fetchLatestBaileysVersion();
 
-  const client = peaceConnect({
-    version,
-    logger: pino({ level: "silent" }),
-    browser: ["KING-M", "Safari", "5.1.7"],
-    auth: state,
-    syncFullHistory: true,
-  });
+const client = peaceConnect({
+  version,
+  logger: pino({ level: "silent" }),
+
+  browser: state.creds.registered
+    ? typeof Browsers.android === "function"
+      ? Browsers.android("13")
+      : Browsers.macOS("Chrome")
+    : Browsers.macOS("Chrome"),
+
+  auth: state,
+  syncFullHistory: true,
+});
 
   client.decodeJid = (jid) => {
     if (!jid) return jid;
