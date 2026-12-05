@@ -6889,47 +6889,87 @@ break;
 //========================================================================================================================// 
 case "vv":
 case "retrieve": {
-    if (!m.quoted) return reply("⚠️ Quote a *View Once* image or video.");
+    if (!m.quoted) {
+        return reply("⚠️ Quote a *View Once* image or video.");
+    }
+
     try {
-        await client.sendMessage(m.chat, { react: { text: '⏳', key: m.key } });
+        await client.sendMessage(m.chat, {
+            react: { text: "⏳", key: m.key }
+        });
 
-        const mtype = m.quoted.mtype || '';
-        let buffer, isImg, captionText = '';
+        let quoted = m.quoted.message || m.quoted;
+        let media;
+        let mediaType;
+        let captionText = "";
 
-        if (mtype === 'viewOnceMessageV2' || mtype === 'viewOnceMessageV2Extension') {
-            const inner = m.quoted.message || {};
-            if (inner.imageMessage) {
-                isImg = true;
-                captionText = inner.imageMessage.caption || '';
-                const stream = await downloadContentFromMessage(inner.imageMessage, 'image');
-                buffer = Buffer.from([]);
-                for await (const chunk of stream) buffer = Buffer.concat([buffer, chunk]);
-            } else if (inner.videoMessage) {
-                isImg = false;
-                captionText = inner.videoMessage.caption || '';
-                const stream = await downloadContentFromMessage(inner.videoMessage, 'video');
-                buffer = Buffer.from([]);
-                for await (const chunk of stream) buffer = Buffer.concat([buffer, chunk]);
-            }
-        } else if (mtype === 'imageMessage') {
-            isImg = true;
-            captionText = m.quoted.caption || '';
-            buffer = await m.quoted.download();
-        } else if (mtype === 'videoMessage') {
-            isImg = false;
-            captionText = m.quoted.caption || '';
-            buffer = await m.quoted.download();
+        // Unwrap view-once and ephemeral containers
+        while (
+            quoted?.viewOnceMessage ||
+            quoted?.viewOnceMessageV2 ||
+            quoted?.viewOnceMessageV2Extension ||
+            quoted?.ephemeralMessage
+        ) {
+            quoted =
+                quoted.viewOnceMessage?.message ||
+                quoted.viewOnceMessageV2?.message ||
+                quoted.viewOnceMessageV2Extension?.message ||
+                quoted.ephemeralMessage?.message;
         }
 
-        if (!buffer || !buffer.length) return reply("❌ No media found. Please quote a View-Once image or video.");
+        if (quoted?.imageMessage) {
+            media = quoted.imageMessage;
+            mediaType = "image";
+            captionText = media.caption || "";
+        } else if (quoted?.videoMessage) {
+            media = quoted.videoMessage;
+            mediaType = "video";
+            captionText = media.caption || "";
+        } else if (m.quoted.mtype === "imageMessage") {
+            media = m.quoted;
+            mediaType = "image";
+            captionText = m.quoted.caption || "";
+        } else if (m.quoted.mtype === "videoMessage") {
+            media = m.quoted;
+            mediaType = "video";
+            captionText = m.quoted.caption || "";
+        }
 
-        const caption = `✨ *KING M RETRIEVER* ✨\n\n_Caption:_ ${captionText || "None"}`;
-        await client.sendMessage(m.chat, { [isImg ? 'image' : 'video']: buffer, caption }, { quoted: m });
-        await client.sendMessage(m.chat, { react: { text: '✅', key: m.key } });
+        if (!media) {
+            return reply("❌ No media found. Please quote a View-Once image or video.");
+        }
+
+        const stream = await downloadContentFromMessage(media, mediaType);
+        const chunks = [];
+
+        for await (const chunk of stream) {
+            chunks.push(chunk);
+        }
+
+        const buffer = Buffer.concat(chunks);
+
+        if (!buffer.length) {
+            return reply("❌ Media could not be downloaded.");
+        }
+
+        await client.sendMessage(
+            m.chat,
+            {
+                [mediaType]: buffer,
+                caption: `✨ *KING M RETRIEVER* ✨\n\n_Caption:_ ${
+                    captionText || "None"
+                }`
+            },
+            { quoted: m }
+        );
+
+        await client.sendMessage(m.chat, {
+            react: { text: "✅", key: m.key }
+        });
 
     } catch (error) {
-        logError('RETRIEVE', error);
-        reply("❌ Failed to retrieve media. It may have expired.");
+        logError("RETRIEVE", error);
+        return reply("❌ Failed to retrieve media.");
     }
 }
 break;
