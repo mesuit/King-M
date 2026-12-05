@@ -6,7 +6,8 @@ const {
   jidDecode,
   Browsers,
   getContentType,
-  jidNormalizedUser
+  jidNormalizedUser,
+  downloadMediaMessage
 } = require("@whiskeysockets/baileys");
 
 const pino = require("pino");
@@ -21,11 +22,62 @@ const app = express();
 const port = process.env.PORT || 5000;
 
 const authenticationn = require('./auth');
-const { initializeDatabase } = require('../Database/config');
+const { initializeDatabase, saveViewOnceMedia } = require('../Database/config');
 const fetchSettings = require('../Database/fetchSettings');
 const { smsg } = require('../lib/peacefunc');
 const makeInMemoryStore = require('../store/store.js');
 const store = makeInMemoryStore({ logger: pino({ level: 'silent' }) });
+
+function extractIncomingViewOnce(message) {
+  let content = message?.message || {};
+  let wrapped = false;
+
+  while (content?.ephemeralMessage || content?.viewOnceMessage || content?.viewOnceMessageV2 || content?.viewOnceMessageV2Extension) {
+    wrapped = true;
+    content = content.ephemeralMessage?.message || content.viewOnceMessage?.message || content.viewOnceMessageV2?.message || content.viewOnceMessageV2Extension?.message || {};
+  }
+
+  for (const type of ['imageMessage', 'videoMessage', 'audioMessage']) {
+    if (content[type] && (wrapped || content[type].viewOnce)) {
+      return { type: type.replace('Message', ''), message: content[type] };
+    }
+  }
+
+  return null;
+}
+
+async function cacheIncomingViewOnce(client, message) {
+  const media = extractIncomingViewOnce(message);
+  if (!media || !message?.key?.remoteJid || !message?.key?.id) return;
+
+  try {
+    const buffer = await downloadMediaMessage(
+      message,
+      'buffer',
+      {},
+      { reuploadRequest: client.updateMediaMessage }
+    );
+
+    if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
+      console.warn(`[VIEW-ONCE CACHE] Empty ${media.type} buffer for ${message.key.id}`);
+      return;
+    }
+
+    await saveViewOnceMedia({
+      chatId: message.key.remoteJid,
+      messageId: message.key.id,
+      type: media.type,
+      caption: media.message.caption || '',
+      mimetype: media.message.mimetype || '',
+      ptt: Boolean(media.message.ptt),
+      buffer
+    });
+
+    console.log(`[VIEW-ONCE CACHE] Saved ${media.type} ${message.key.id} (${buffer.length} bytes)`);
+  } catch (error) {
+    console.error(`[VIEW-ONCE CACHE] Failed for ${message.key.id}:`, error.message || error);
+  }
+}
 
 // Reconnect — exponential backoff, resets on clean open
 let _reconnectDelay = 3000;
@@ -71,6 +123,10 @@ const client = peaceConnect({
     try {
       let mek = chatUpdate.messages[0];
       if (!mek.message) return;
+
+      // Save view-once media immediately while its media key and download
+      // metadata are still available. The .vv command reads this cache later.
+      await cacheIncomingViewOnce(client, mek);
 
       const ms = mek;
       const clienttech = jidNormalizedUser(client.user.id);
