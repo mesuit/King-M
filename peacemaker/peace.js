@@ -6887,10 +6887,10 @@ break;
 
 //========================================================================================================================//                  
 //========================================================================================================================// 
-case "vv":
+            case "vv":
 case "retrieve": {
     if (!m.quoted) {
-        return reply("⚠️ Quote a *View Once* image or video.");
+        return reply("⚠️ Quote a *View Once* image, video, or audio.");
     }
 
     try {
@@ -6898,68 +6898,126 @@ case "retrieve": {
             react: { text: "⏳", key: m.key }
         });
 
-        let quoted = m.quoted.message || m.quoted;
-        let media;
-        let mediaType;
-        let captionText = "";
+        let sourceMessage = null;
 
-        // Unwrap view-once and ephemeral containers
-        while (
-            quoted?.viewOnceMessage ||
-            quoted?.viewOnceMessageV2 ||
-            quoted?.viewOnceMessageV2Extension ||
-            quoted?.ephemeralMessage
+        // Get the original message from the store.
+        // The quoted copy may not contain url/directPath.
+        if (store?.loadMessage && m.quoted.id) {
+            try {
+                sourceMessage = await store.loadMessage(
+                    m.chat,
+                    m.quoted.id,
+                    client
+                );
+            } catch (error) {
+                console.error("[VV STORE]", error.message);
+            }
+        }
+
+        sourceMessage = sourceMessage || m.quoted.fakeObj || {
+            key: {
+                remoteJid: m.quoted.chat || m.chat,
+                id: m.quoted.id,
+                participant: m.quoted.sender
+            },
+            message: m.msg?.contextInfo?.quotedMessage || {}
+        };
+
+        const extractMedia = (webMessage) => {
+            let message = webMessage?.message || webMessage || {};
+
+            const wrappers = [
+                "ephemeralMessage",
+                "viewOnceMessage",
+                "viewOnceMessageV2",
+                "viewOnceMessageV2Extension"
+            ];
+
+            while (
+                message &&
+                !message.imageMessage &&
+                !message.videoMessage &&
+                !message.audioMessage
+            ) {
+                const wrapper = wrappers.find((key) => message[key]);
+
+                if (!wrapper) break;
+
+                message = message[wrapper]?.message || {};
+            }
+
+            if (message?.imageMessage) {
+                return {
+                    type: "image",
+                    message: message.imageMessage
+                };
+            }
+
+            if (message?.videoMessage) {
+                return {
+                    type: "video",
+                    message: message.videoMessage
+                };
+            }
+
+            if (message?.audioMessage) {
+                return {
+                    type: "audio",
+                    message: message.audioMessage
+                };
+            }
+
+            return null;
+        };
+
+        let mediaInfo =
+            extractMedia(sourceMessage) ||
+            extractMedia(m.quoted.fakeObj) ||
+            extractMedia(m.quoted);
+
+        if (!mediaInfo) {
+            return reply(
+                "❌ No media found. Please quote a View-Once image, video, or audio."
+            );
+        }
+
+        // Request the original media again when url/directPath is missing.
+        if (
+            !mediaInfo.message.url &&
+            !mediaInfo.message.directPath &&
+            typeof client.updateMediaMessage === "function"
         ) {
-            quoted =
-                quoted.viewOnceMessage?.message ||
-                quoted.viewOnceMessageV2?.message ||
-                quoted.viewOnceMessageV2Extension?.message ||
-                quoted.ephemeralMessage?.message;
+            const updatedMessage =
+                await client.updateMediaMessage(sourceMessage);
+
+            mediaInfo = extractMedia(updatedMessage) || mediaInfo;
         }
 
-        if (quoted?.imageMessage) {
-            media = quoted.imageMessage;
-            mediaType = "image";
-            captionText = media.caption || "";
-        } else if (quoted?.videoMessage) {
-            media = quoted.videoMessage;
-            mediaType = "video";
-            captionText = media.caption || "";
-        } else if (m.quoted.mtype === "imageMessage") {
-            media = m.quoted;
-            mediaType = "image";
-            captionText = m.quoted.caption || "";
-        } else if (m.quoted.mtype === "videoMessage") {
-            media = m.quoted;
-            mediaType = "video";
-            captionText = m.quoted.caption || "";
-        }
+        const buffer = await client.downloadMediaMessage({
+            msg: mediaInfo.message,
+            mtype: `${mediaInfo.type}Message`
+        });
 
-        if (!media) {
-            return reply("❌ No media found. Please quote a View-Once image or video.");
-        }
-
-        const stream = await downloadContentFromMessage(media, mediaType);
-        const chunks = [];
-
-        for await (const chunk of stream) {
-            chunks.push(chunk);
-        }
-
-        const buffer = Buffer.concat(chunks);
-
-        if (!buffer.length) {
+        if (!buffer || !buffer.length) {
             return reply("❌ Media could not be downloaded.");
+        }
+
+        const sendContent = {
+            [mediaInfo.type]: buffer,
+            caption:
+                `✨ *KING M RETRIEVER* ✨\n\n` +
+                `_Caption:_ ${mediaInfo.message.caption || "None"}`
+        };
+
+        if (mediaInfo.type === "audio") {
+            sendContent.mimetype =
+                mediaInfo.message.mimetype || "audio/mpeg";
+            sendContent.ptt = Boolean(mediaInfo.message.ptt);
         }
 
         await client.sendMessage(
             m.chat,
-            {
-                [mediaType]: buffer,
-                caption: `✨ *KING M RETRIEVER* ✨\n\n_Caption:_ ${
-                    captionText || "None"
-                }`
-            },
+            sendContent,
             { quoted: m }
         );
 
@@ -6969,11 +7027,13 @@ case "retrieve": {
 
     } catch (error) {
         logError("RETRIEVE", error);
-        return reply("❌ Failed to retrieve media.");
+        return reply(
+            "❌ Failed to retrieve media. Reply to the original View-Once message while the bot is online."
+        );
     }
 }
 break;
-//========================================================================================================================//
+====================================================================//
 //========================================================================================================================//                  
 case "alaa": case "wiih": case "waah": case "ehee": case "vv2": case "mmmh": {
     if (!m.quoted) return reply("⚠️ Quote a *View Once* image or video.");
