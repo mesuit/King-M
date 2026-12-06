@@ -6,9 +6,7 @@ const {
   jidDecode,
   Browsers,
   getContentType,
-  jidNormalizedUser,
-  downloadMediaMessage,
-  downloadContentFromMessage
+  jidNormalizedUser
 } = require("@whiskeysockets/baileys");
 
 const pino = require("pino");
@@ -24,102 +22,10 @@ const port = process.env.PORT || 5000;
 
 const authenticationn = require('./auth');
 const { initializeDatabase } = require('../Database/config');
-const { saveViewOnceToDisk } = require('../utils/viewOnceDiskCache');
 const fetchSettings = require('../Database/fetchSettings');
 const { smsg } = require('../lib/peacefunc');
 const makeInMemoryStore = require('../store/store.js');
 const store = makeInMemoryStore({ logger: pino({ level: 'silent' }) });
-
-function extractIncomingViewOnce(message) {
-  const queue = [{ content: message?.message || {}, wrapped: false }];
-  const wrappers = [
-    'ephemeralMessage',
-    'viewOnceMessage',
-    'viewOnceMessageV2',
-    'viewOnceMessageV2Extension'
-  ];
-
-  while (queue.length) {
-    const { content, wrapped } = queue.shift();
-    if (!content || typeof content !== 'object') continue;
-
-    for (const type of ['imageMessage', 'videoMessage', 'audioMessage']) {
-      if (content[type] && (wrapped || content[type].viewOnce === true)) {
-        return { type: type.replace('Message', ''), message: content[type] };
-      }
-    }
-
-    for (const wrapper of wrappers) {
-      if (content[wrapper]?.message) {
-        queue.push({ content: content[wrapper].message, wrapped: true });
-      }
-    }
-  }
-
-  return null;
-}
-
-async function cacheIncomingViewOnce(client, message) {
-  const media = extractIncomingViewOnce(message);
-  if (!media || !message?.key?.remoteJid || !message?.key?.id) return;
-
-  try {
-    console.log(`[VIEW-ONCE CACHE] Detected ${media.type} ${message.key.id}`);
-    let buffer;
-
-    // Prefer the inner media message while its directPath/mediaKey are still
-    // present. This avoids passing a wrapped view-once envelope to Baileys.
-    try {
-      const stream = await downloadContentFromMessage(media.message, media.type);
-      const chunks = [];
-      for await (const chunk of stream) chunks.push(Buffer.from(chunk));
-      buffer = Buffer.concat(chunks);
-    } catch (directError) {
-      console.warn(`[VIEW-ONCE CACHE] Direct download failed for ${message.key.id}: ${directError.message || directError}`);
-      buffer = await downloadMediaMessage(
-        message,
-        'buffer',
-        {},
-        { reuploadRequest: (msg) => client.updateMediaMessage(msg) }
-      );
-    }
-
-    if (buffer && !Buffer.isBuffer(buffer)) buffer = Buffer.from(buffer);
-
-    if (!buffer || buffer.length === 0) {
-      console.warn(`[VIEW-ONCE CACHE] Empty ${media.type} buffer for ${message.key.id}`);
-      return;
-    }
-
-    const saved = await saveViewOnceToDisk({
-      chatId: message.key.remoteJid,
-      messageId: message.key.id,
-      type: media.type,
-      caption: media.message.caption || '',
-      mimetype: media.message.mimetype || '',
-      ptt: Boolean(media.message.ptt),
-      buffer
-    });
-
-    if (!saved) {
-      console.error(`[VIEW-ONCE CACHE] Disk save returned false for ${message.key.id}`);
-      return;
-    }
-    console.log(`[VIEW-ONCE CACHE] Saved ${media.type} ${message.key.id} (${buffer.length} bytes)`);
-  } catch (error) {
-    console.error(`[VIEW-ONCE CACHE] Failed for ${message.key.id}:`, error.message || error);
-  }
-}
-
-function cacheIncomingViewOnceInBackground(client, message) {
-  const timeout = new Promise((_, reject) => {
-    setTimeout(() => reject(new Error('arrival cache timed out after 20 seconds')), 20000);
-  });
-
-  Promise.race([cacheIncomingViewOnce(client, message), timeout]).catch((error) => {
-    console.error(`[VIEW-ONCE CACHE] Background cache failed for ${message?.key?.id || 'unknown'}:`, error.message || error);
-  });
-}
 
 // Reconnect — exponential backoff, resets on clean open
 let _reconnectDelay = 3000;
@@ -165,11 +71,6 @@ const client = peaceConnect({
     try {
       let mek = chatUpdate.messages[0];
       if (!mek.message) return;
-
-      // Save view-once media immediately while its media key and download
-      // metadata are still available, without blocking command processing if
-      // the media download stalls.
-      cacheIncomingViewOnceInBackground(client, mek);
 
       const ms = mek;
       const clienttech = jidNormalizedUser(client.user.id);

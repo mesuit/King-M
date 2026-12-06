@@ -68,7 +68,6 @@ const ytdl = require("ytdl-core");
 const Client = new Genius.Client("TUoAEhL79JJyU-MpOsBDkFhJFWFH28nv6dgVgPA-9R1YRwLNP_zicdX2omG2qKE8gYLJat5F5VSBNLfdnlpfJg"); // Scrapes if no key is provided
 const { downloadYouTube, downloadSoundCloud, downloadSpotify, searchYouTube, searchSoundCloud, searchSpotify } = require('../peacemaker/wee');
 const { getSettings, updateSetting, getSudoOwners } = require('../Database/config');
-const { getViewOnceFromDisk } = require('../utils/viewOnceDiskCache');
 
 // Persistent in-memory warn store: key = `groupJid_userJid` → count
 const warnStore = new Map();
@@ -6898,43 +6897,6 @@ case "retrieve": {
         await client.sendMessage(m.chat, {
             react: { text: "⏳", key: m.key }
         });
-
-        // Prefer the buffer saved when the view-once message arrived. This
-        // avoids downloading again after WhatsApp removes its media URL.
-        const cachedMedia = await getViewOnceFromDisk(m.chat, m.quoted.id);
-        if (cachedMedia?.buffer && cachedMedia.buffer.length > 0) {
-            const cachedContent = {
-                [cachedMedia.type]: cachedMedia.buffer,
-                caption:
-                    `✨ *KING M RETRIEVER* ✨\n\n` +
-                    `_Caption:_ ${cachedMedia.caption || "None"}`
-            };
-
-            if (cachedMedia.type === "audio") {
-                cachedContent.mimetype = cachedMedia.mimetype || "audio/mpeg";
-                cachedContent.ptt = Boolean(cachedMedia.ptt);
-            }
-
-            await client.sendMessage(m.chat, cachedContent, { quoted: m });
-            await client.sendMessage(m.chat, {
-                react: { text: "✅", key: m.key }
-            });
-            return;
-        }
-
-        // Never pass an expired/incomplete quoted view-once message to
-        // Baileys. Its downloader can throw when an internal media field is
-        // null ("Cannot read properties of null (reading 'length')").
-        if (!cachedMedia) {
-            return reply(
-                "❌ This View-Once media was not cached while the bot was online. " +
-                "Send it again, then reply with .vv."
-            );
-        }
-
-        if (!Buffer.isBuffer(cachedMedia.buffer) || cachedMedia.buffer.length === 0) {
-            return reply("❌ The cached View-Once media is empty. Send it again, then reply with .vv.");
-        }
 
         let sourceMessage = null;
 
