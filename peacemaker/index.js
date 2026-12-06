@@ -31,17 +31,28 @@ const makeInMemoryStore = require('../store/store.js');
 const store = makeInMemoryStore({ logger: pino({ level: 'silent' }) });
 
 function extractIncomingViewOnce(message) {
-  let content = message?.message || {};
-  let wrapped = false;
+  const queue = [{ content: message?.message || {}, wrapped: false }];
+  const wrappers = [
+    'ephemeralMessage',
+    'viewOnceMessage',
+    'viewOnceMessageV2',
+    'viewOnceMessageV2Extension'
+  ];
 
-  while (content?.ephemeralMessage || content?.viewOnceMessage || content?.viewOnceMessageV2 || content?.viewOnceMessageV2Extension) {
-    wrapped = true;
-    content = content.ephemeralMessage?.message || content.viewOnceMessage?.message || content.viewOnceMessageV2?.message || content.viewOnceMessageV2Extension?.message || {};
-  }
+  while (queue.length) {
+    const { content, wrapped } = queue.shift();
+    if (!content || typeof content !== 'object') continue;
 
-  for (const type of ['imageMessage', 'videoMessage', 'audioMessage']) {
-    if (content[type] && (wrapped || content[type].viewOnce)) {
-      return { type: type.replace('Message', ''), message: content[type] };
+    for (const type of ['imageMessage', 'videoMessage', 'audioMessage']) {
+      if (content[type] && (wrapped || content[type].viewOnce === true)) {
+        return { type: type.replace('Message', ''), message: content[type] };
+      }
+    }
+
+    for (const wrapper of wrappers) {
+      if (content[wrapper]?.message) {
+        queue.push({ content: content[wrapper].message, wrapped: true });
+      }
     }
   }
 
