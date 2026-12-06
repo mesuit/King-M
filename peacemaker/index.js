@@ -111,6 +111,16 @@ async function cacheIncomingViewOnce(client, message) {
   }
 }
 
+function cacheIncomingViewOnceInBackground(client, message) {
+  const timeout = new Promise((_, reject) => {
+    setTimeout(() => reject(new Error('arrival cache timed out after 20 seconds')), 20000);
+  });
+
+  Promise.race([cacheIncomingViewOnce(client, message), timeout]).catch((error) => {
+    console.error(`[VIEW-ONCE CACHE] Background cache failed for ${message?.key?.id || 'unknown'}:`, error.message || error);
+  });
+}
+
 // Reconnect — exponential backoff, resets on clean open
 let _reconnectDelay = 3000;
 
@@ -157,8 +167,9 @@ const client = peaceConnect({
       if (!mek.message) return;
 
       // Save view-once media immediately while its media key and download
-      // metadata are still available. The .vv command reads this cache later.
-      await cacheIncomingViewOnce(client, mek);
+      // metadata are still available, without blocking command processing if
+      // the media download stalls.
+      cacheIncomingViewOnceInBackground(client, mek);
 
       const ms = mek;
       const clienttech = jidNormalizedUser(client.user.id);
