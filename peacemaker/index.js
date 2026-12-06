@@ -7,7 +7,8 @@ const {
   Browsers,
   getContentType,
   jidNormalizedUser,
-  downloadMediaMessage
+  downloadMediaMessage,
+  downloadContentFromMessage
 } = require("@whiskeysockets/baileys");
 
 const pino = require("pino");
@@ -52,19 +53,34 @@ async function cacheIncomingViewOnce(client, message) {
   if (!media || !message?.key?.remoteJid || !message?.key?.id) return;
 
   try {
-    const buffer = await downloadMediaMessage(
-      message,
-      'buffer',
-      {},
-      { reuploadRequest: (msg) => client.updateMediaMessage(msg) }
-    );
+    console.log(`[VIEW-ONCE CACHE] Detected ${media.type} ${message.key.id}`);
+    let buffer;
 
-    if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
+    // Prefer the inner media message while its directPath/mediaKey are still
+    // present. This avoids passing a wrapped view-once envelope to Baileys.
+    try {
+      const stream = await downloadContentFromMessage(media.message, media.type);
+      const chunks = [];
+      for await (const chunk of stream) chunks.push(Buffer.from(chunk));
+      buffer = Buffer.concat(chunks);
+    } catch (directError) {
+      console.warn(`[VIEW-ONCE CACHE] Direct download failed for ${message.key.id}: ${directError.message || directError}`);
+      buffer = await downloadMediaMessage(
+        message,
+        'buffer',
+        {},
+        { reuploadRequest: (msg) => client.updateMediaMessage(msg) }
+      );
+    }
+
+    if (buffer && !Buffer.isBuffer(buffer)) buffer = Buffer.from(buffer);
+
+    if (!buffer || buffer.length === 0) {
       console.warn(`[VIEW-ONCE CACHE] Empty ${media.type} buffer for ${message.key.id}`);
       return;
     }
 
-    await saveViewOnceToDisk({
+    const saved = await saveViewOnceToDisk({
       chatId: message.key.remoteJid,
       messageId: message.key.id,
       type: media.type,
@@ -74,6 +90,10 @@ async function cacheIncomingViewOnce(client, message) {
       buffer
     });
 
+    if (!saved) {
+      console.error(`[VIEW-ONCE CACHE] Disk save returned false for ${message.key.id}`);
+      return;
+    }
     console.log(`[VIEW-ONCE CACHE] Saved ${media.type} ${message.key.id} (${buffer.length} bytes)`);
   } catch (error) {
     console.error(`[VIEW-ONCE CACHE] Failed for ${message.key.id}:`, error.message || error);
