@@ -22,7 +22,8 @@ const app = express();
 const port = process.env.PORT || 5000;
 
 const authenticationn = require('./auth');
-const { initializeDatabase, saveViewOnceMedia } = require('../Database/config');
+const { initializeDatabase } = require('../Database/config');
+const { saveViewOnceToDisk } = require('../utils/viewOnceDiskCache');
 const fetchSettings = require('../Database/fetchSettings');
 const { smsg } = require('../lib/peacefunc');
 const makeInMemoryStore = require('../store/store.js');
@@ -63,7 +64,7 @@ async function cacheIncomingViewOnce(client, message) {
       return;
     }
 
-    await saveViewOnceMedia({
+    await saveViewOnceToDisk({
       chatId: message.key.remoteJid,
       messageId: message.key.id,
       type: media.type,

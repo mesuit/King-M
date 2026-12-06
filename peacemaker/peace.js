@@ -67,7 +67,8 @@ const acrcloud = require("acrcloud");
 const ytdl = require("ytdl-core");
 const Client = new Genius.Client("TUoAEhL79JJyU-MpOsBDkFhJFWFH28nv6dgVgPA-9R1YRwLNP_zicdX2omG2qKE8gYLJat5F5VSBNLfdnlpfJg"); // Scrapes if no key is provided
 const { downloadYouTube, downloadSoundCloud, downloadSpotify, searchYouTube, searchSoundCloud, searchSpotify } = require('../peacemaker/wee');
-const { getSettings, updateSetting, getSudoOwners, getViewOnceMedia } = require('../Database/config');
+const { getSettings, updateSetting, getSudoOwners } = require('../Database/config');
+const { getViewOnceFromDisk } = require('../utils/viewOnceDiskCache');
 
 // Persistent in-memory warn store: key = `groupJid_userJid` → count
 const warnStore = new Map();
@@ -6900,7 +6901,7 @@ case "retrieve": {
 
         // Prefer the buffer saved when the view-once message arrived. This
         // avoids downloading again after WhatsApp removes its media URL.
-        const cachedMedia = await getViewOnceMedia(m.chat, m.quoted.id);
+        const cachedMedia = await getViewOnceFromDisk(m.chat, m.quoted.id);
         if (cachedMedia?.buffer && cachedMedia.buffer.length > 0) {
             const cachedContent = {
                 [cachedMedia.type]: cachedMedia.buffer,
