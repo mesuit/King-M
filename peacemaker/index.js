@@ -55,7 +55,7 @@ async function cacheIncomingViewOnce(client, message) {
       message,
       'buffer',
       {},
-      { reuploadRequest: client.updateMediaMessage }
+      { reuploadRequest: (msg) => client.updateMediaMessage(msg) }
     );
 
     if (!Buffer.isBuffer(buffer) || buffer.length === 0) {

@@ -6921,6 +6921,20 @@ case "retrieve": {
             return;
         }
 
+        // Never pass an expired/incomplete quoted view-once message to
+        // Baileys. Its downloader can throw when an internal media field is
+        // null ("Cannot read properties of null (reading 'length')").
+        if (!cachedMedia) {
+            return reply(
+                "❌ This View-Once media was not cached while the bot was online. " +
+                "Send it again, then reply with .vv."
+            );
+        }
+
+        if (!Buffer.isBuffer(cachedMedia.buffer) || cachedMedia.buffer.length === 0) {
+            return reply("❌ The cached View-Once media is empty. Send it again, then reply with .vv.");
+        }
+
         let sourceMessage = null;
 
         // Get the original message from the store.
