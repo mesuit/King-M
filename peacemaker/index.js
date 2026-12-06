@@ -194,7 +194,7 @@ const client = peaceConnect({
         if (settings.autolike?.toString().toLowerCase().trim() === "on" && !mek.key.fromMe) {
           if (participantToUse) {
             try {
-              const defaultEmojis = ['🗿', '✨', '✅', '🔥', '❤️'];
+              const defaultEmojis = [ '❤️'];
               let emojis = defaultEmojis;
               const custom = settings.autolike_emojis;
 
