@@ -6889,151 +6889,51 @@ break;
 //========================================================================================================================// 
             case "vv":
 case "retrieve": {
-    if (!m.quoted) {
-        return reply("⚠️ Quote a *View Once* image, video, or audio.");
-    }
-
+    if (!m.quoted) return reply("⚠️ Quote a *View Once* image or video.");
     try {
-        await client.sendMessage(m.chat, {
-            react: { text: "⏳", key: m.key }
-        });
+        await client.sendMessage(m.chat, { react: { text: '⏳', key: m.key } });
 
-        let sourceMessage = null;
+        const mtype = m.quoted.mtype || '';
+        let buffer, isImg, captionText = '';
 
-        // Get the original message from the store.
-        // The quoted copy may not contain url/directPath.
-        if (store?.loadMessage && m.quoted.id) {
-            try {
-                sourceMessage = await store.loadMessage(
-                    m.chat,
-                    m.quoted.id,
-                    client
-                );
-            } catch (error) {
-                console.error("[VV STORE]", error.message);
+        if (mtype === 'viewOnceMessageV2' || mtype === 'viewOnceMessageV2Extension') {
+            const inner = m.quoted.message || {};
+            if (inner.imageMessage) {
+                isImg = true;
+                captionText = inner.imageMessage.caption || '';
+                const stream = await downloadContentFromMessage(inner.imageMessage, 'image');
+                buffer = Buffer.from([]);
+                for await (const chunk of stream) buffer = Buffer.concat([buffer, chunk]);
+            } else if (inner.videoMessage) {
+                isImg = false;
+                captionText = inner.videoMessage.caption || '';
+                const stream = await downloadContentFromMessage(inner.videoMessage, 'video');
+                buffer = Buffer.from([]);
+                for await (const chunk of stream) buffer = Buffer.concat([buffer, chunk]);
             }
+        } else if (mtype === 'imageMessage') {
+            isImg = true;
+            captionText = m.quoted.caption || '';
+            buffer = await m.quoted.download();
+        } else if (mtype === 'videoMessage') {
+            isImg = false;
+            captionText = m.quoted.caption || '';
+            buffer = await m.quoted.download();
         }
 
-        sourceMessage = sourceMessage || m.quoted.fakeObj || {
-            key: {
-                remoteJid: m.quoted.chat || m.chat,
-                id: m.quoted.id,
-                participant: m.quoted.sender
-            },
-            message: m.msg?.contextInfo?.quotedMessage || {}
-        };
+        if (!buffer || !buffer.length) return reply("❌ No media found. Please quote a View-Once image or video.");
 
-        const extractMedia = (webMessage) => {
-            let message = webMessage?.message || webMessage || {};
-
-            const wrappers = [
-                "ephemeralMessage",
-                "viewOnceMessage",
-                "viewOnceMessageV2",
-                "viewOnceMessageV2Extension"
-            ];
-
-            while (
-                message &&
-                !message.imageMessage &&
-                !message.videoMessage &&
-                !message.audioMessage
-            ) {
-                const wrapper = wrappers.find((key) => message[key]);
-
-                if (!wrapper) break;
-
-                message = message[wrapper]?.message || {};
-            }
-
-            if (message?.imageMessage) {
-                return {
-                    type: "image",
-                    message: message.imageMessage
-                };
-            }
-
-            if (message?.videoMessage) {
-                return {
-                    type: "video",
-                    message: message.videoMessage
-                };
-            }
-
-            if (message?.audioMessage) {
-                return {
-                    type: "audio",
-                    message: message.audioMessage
-                };
-            }
-
-            return null;
-        };
-
-        let mediaInfo =
-            extractMedia(sourceMessage) ||
-            extractMedia(m.quoted.fakeObj) ||
-            extractMedia(m.quoted);
-
-        if (!mediaInfo) {
-            return reply(
-                "❌ No media found. Please quote a View-Once image, video, or audio."
-            );
-        }
-
-        // Request the original media again when url/directPath is missing.
-        if (
-            !mediaInfo.message.url &&
-            !mediaInfo.message.directPath &&
-            typeof client.updateMediaMessage === "function"
-        ) {
-            const updatedMessage =
-                await client.updateMediaMessage(sourceMessage);
-
-            mediaInfo = extractMedia(updatedMessage) || mediaInfo;
-        }
-
-        const buffer = await client.downloadMediaMessage({
-            msg: mediaInfo.message,
-            mtype: `${mediaInfo.type}Message`
-        });
-
-        if (!buffer || !buffer.length) {
-            return reply("❌ Media could not be downloaded.");
-        }
-
-        const sendContent = {
-            [mediaInfo.type]: buffer,
-            caption:
-                `✨ *KING M RETRIEVER* ✨\n\n` +
-                `_Caption:_ ${mediaInfo.message.caption || "None"}`
-        };
-
-        if (mediaInfo.type === "audio") {
-            sendContent.mimetype =
-                mediaInfo.message.mimetype || "audio/mpeg";
-            sendContent.ptt = Boolean(mediaInfo.message.ptt);
-        }
-
-        await client.sendMessage(
-            m.chat,
-            sendContent,
-            { quoted: m }
-        );
-
-        await client.sendMessage(m.chat, {
-            react: { text: "✅", key: m.key }
-        });
+        const caption = `✨ *KING M RETRIEVER* ✨\n\n_Caption:_ ${captionText || "None"}`;
+        await client.sendMessage(m.chat, { [isImg ? 'image' : 'video']: buffer, caption }, { quoted: m });
+        await client.sendMessage(m.chat, { react: { text: '✅', key: m.key } });
 
     } catch (error) {
-        logError("RETRIEVE", error);
-        return reply(
-            "❌ Failed to retrieve media. Reply to the original View-Once message while the bot is online."
-        );
+        logError('RETRIEVE', error);
+        reply("❌ Failed to retrieve media. It may have expired.");
     }
 }
 break;
-
+//========================================================================================================================//
 //========================================================================================================================//                  
 case "alaa": case "wiih": case "waah": case "ehee": case "vv2": case "mmmh": {
     if (!m.quoted) return reply("⚠️ Quote a *View Once* image or video.");
