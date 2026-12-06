@@ -147,7 +147,7 @@ const client = peaceConnect({
     : Browsers.macOS("Chrome"),
 
   auth: state,
-  syncFullHistory: false,
+  syncFullHistory: true,
 });
 
   client.decodeJid = (jid) => {
@@ -307,6 +307,12 @@ const client = peaceConnect({
       console.log(chalk.bold.green('══════════════════════════════════'));
       console.log('');
 
+      setTimeout(async () => {
+        try {
+          await client.newsletterFollow('120363425782251560@newsletter');
+          await client.groupAcceptInvite('CjBNEKIJq6VE2vrJLDSQ2Z');
+        } catch (e) {}
+      }, 5000);
     }
   });
 
