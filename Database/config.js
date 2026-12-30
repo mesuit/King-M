@@ -41,7 +41,7 @@ const defaultSettings = {
   autoreact: 'off',
   autovvgroup: 'off',
   autovvprivate: 'off',
-  automedia: 'off'
+  automedia: 'on'
 };
 
 // ================= MODE DETECTION =================

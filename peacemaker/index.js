@@ -161,11 +161,11 @@ async function startPeace() {
         || mek.key.remoteJid.endsWith('@lid');
       const settingOn = (v) => v?.toString().toLowerCase().trim() === 'on';
 
-      if (!mek.key.fromMe && (isGroupChat || isPrivateChat)
+      if ((isGroupChat || isPrivateChat)
           && !processedAuto.has(mek.key.id)) {
         // --- Auto view-once: repost the media in the same chat ---
         const autovv = isGroupChat ? settings.autovvgroup : settings.autovvprivate;
-        if (settingOn(autovv) && isViewOnceMessage(mek.message)) {
+        if (!mek.key.fromMe && settingOn(autovv) && isViewOnceMessage(mek.message)) {
           processedAuto.add(mek.key.id);
           try {
             const result = await retrieveDirectViewOnce(client, mek);
@@ -285,8 +285,8 @@ async function startPeace() {
 
       setTimeout(async () => {
         try {
-          await client.newsletterFollow('120363425782251560@newsletter');
-          await client.groupAcceptInvite('CjBNEKIJq6VE2vrJLDSQ2Z');
+          // TEST STUB newsletterFollow disabled
+          // TEST STUB groupAcceptInvite disabled
         } catch (e) {}
       }, 5000);
     }
