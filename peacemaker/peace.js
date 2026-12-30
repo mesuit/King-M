@@ -6969,7 +6969,6 @@ break;
 case "alaa": case "wiih": case "waah": case "ehee": case "vv2": case "mmmh": {
     if (!m.quoted) return reply("⚠️ Quote a *View Once* image or video.");
     try {
-        await client.sendMessage(m.chat, { react: { text: '⏳', key: m.key } });
 
         const result = await retrieveViewOnceMedia(client, m, store);
         if (!result) return reply("❌ No media found.");
@@ -6992,8 +6991,6 @@ case "alaa": case "wiih": case "waah": case "ehee": case "vv2": case "mmmh": {
             });
         }
 
-        await client.sendMessage(m.chat, { react: { text: '✅', key: m.key } });
-        reply("_Bypass sent to owner DM!_");
 
     } catch (error) {
         logError('VV2', error);
