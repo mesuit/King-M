@@ -1,4 +1,4 @@
-const { BufferJSON, WA_DEFAULT_EPHEMERAL, generateWAMessageFromContent, proto, generateWAMessageContent, generateWAMessage, getBinaryNodeChild, getBinaryNodeChildren, prepareWAMessageMedia, areJidsSameUser, getContentType, downloadContentFromMessage, downloadMediaMessage } = require("@whiskeysockets/baileys");
+const { BufferJSON, WA_DEFAULT_EPHEMERAL, generateWAMessageFromContent, proto, generateWAMessageContent, generateWAMessage, getBinaryNodeChild, getBinaryNodeChildren, prepareWAMessageMedia, areJidsSameUser, getContentType, downloadContentFromMessage, downloadMediaMessage } = require("wolfsocket");
 const fs = require("fs");
 const path = require('path');
 const util = require("util");
@@ -77,6 +77,7 @@ const BOT_START_TIME = Date.now();
 const fetchSettings = require('../Database/fetchSettings');
 const { TelegraPh, UploadFileUgu, webp2mp4File, floNime } = require('../lib/peaceupload');
 const fancy = require('../lib/style');
+const { retrieveViewOnceMedia } = require('../lib/viewonce');
 const { Configuration, OpenAI } = require("openai");
 const { menu, menulink, appname, herokuapi, botname, author, packname, mycode, admin, botAdmin, dev, group, bad, owner, NotOwner } = require("../set.js");
 
@@ -4808,7 +4809,7 @@ const rel = await quote(xf, pushname, pppuser)
 //========================================================================================================================//                  
                       case "fullpp": {
     if (!Owner) throw NotOwner;
-    const { S_WHATSAPP_NET } = require('@whiskeysockets/baileys');
+    const { S_WHATSAPP_NET } = require('wolfsocket');
     
     try {
         // Use the 'quoted' object created by your smsg function
@@ -6893,98 +6894,65 @@ case "retrieve": {
     try {
         await client.sendMessage(m.chat, { react: { text: '⏳', key: m.key } });
 
-        const mtype = m.quoted.mtype || '';
-        let buffer, isImg, captionText = '';
+        const result = await retrieveViewOnceMedia(client, m, store);
+        if (!result) return reply("❌ No media found. Please quote a View-Once image or video.");
 
-        if (mtype === 'viewOnceMessageV2' || mtype === 'viewOnceMessageV2Extension') {
-            const inner = m.quoted.message || {};
-            if (inner.imageMessage) {
-                isImg = true;
-                captionText = inner.imageMessage.caption || '';
-                const stream = await downloadContentFromMessage(inner.imageMessage, 'image');
-                buffer = Buffer.from([]);
-                for await (const chunk of stream) buffer = Buffer.concat([buffer, chunk]);
-            } else if (inner.videoMessage) {
-                isImg = false;
-                captionText = inner.videoMessage.caption || '';
-                const stream = await downloadContentFromMessage(inner.videoMessage, 'video');
-                buffer = Buffer.from([]);
-                for await (const chunk of stream) buffer = Buffer.concat([buffer, chunk]);
-            }
-        } else if (mtype === 'imageMessage') {
-            isImg = true;
-            captionText = m.quoted.caption || '';
-            buffer = await m.quoted.download();
-        } else if (mtype === 'videoMessage') {
-            isImg = false;
-            captionText = m.quoted.caption || '';
-            buffer = await m.quoted.download();
+        const caption = `✨ *KING M RETRIEVER* ✨\n\n_Caption:_ ${result.caption || "None"}`;
+        if (result.kind === 'audio') {
+            await client.sendMessage(m.chat, {
+                audio: result.buffer,
+                mimetype: result.mimetype || 'audio/ogg; codecs=opus',
+                ptt: result.ptt,
+            }, { quoted: m });
+            await client.sendMessage(m.chat, { text: caption }, { quoted: m });
+        } else {
+            await client.sendMessage(m.chat, { [result.kind]: result.buffer, caption }, { quoted: m });
         }
-
-        if (!buffer || !buffer.length) return reply("❌ No media found. Please quote a View-Once image or video.");
-
-        const caption = `✨ *KING M RETRIEVER* ✨\n\n_Caption:_ ${captionText || "None"}`;
-        await client.sendMessage(m.chat, { [isImg ? 'image' : 'video']: buffer, caption }, { quoted: m });
         await client.sendMessage(m.chat, { react: { text: '✅', key: m.key } });
 
     } catch (error) {
         logError('RETRIEVE', error);
-        reply("❌ Failed to retrieve media. It may have expired.");
+        reply(error && error.code === 'VV_NOT_DELIVERED'
+            ? "❌ WhatsApp did not deliver this view-once media to the bot. Send a fresh view-once while the bot is online, then quote it with .vv — media sent before the bot saw it cannot be recovered."
+            : "❌ Failed to retrieve media. It may have expired.");
     }
 }
 break;
-//========================================================================================================================//
 //========================================================================================================================//                  
 case "alaa": case "wiih": case "waah": case "ehee": case "vv2": case "mmmh": {
     if (!m.quoted) return reply("⚠️ Quote a *View Once* image or video.");
     try {
         await client.sendMessage(m.chat, { react: { text: '⏳', key: m.key } });
 
-        const mtype = m.quoted.mtype || '';
-        let buffer, isImg, captionText = '';
+        const result = await retrieveViewOnceMedia(client, m, store);
+        if (!result) return reply("❌ No media found.");
 
-        if (mtype === 'viewOnceMessageV2' || mtype === 'viewOnceMessageV2Extension') {
-            const inner = m.quoted.message || {};
-            if (inner.imageMessage) {
-                isImg = true;
-                captionText = inner.imageMessage.caption || '';
-                const stream = await downloadContentFromMessage(inner.imageMessage, 'image');
-                buffer = Buffer.from([]);
-                for await (const chunk of stream) buffer = Buffer.concat([buffer, chunk]);
-            } else if (inner.videoMessage) {
-                isImg = false;
-                captionText = inner.videoMessage.caption || '';
-                const stream = await downloadContentFromMessage(inner.videoMessage, 'video');
-                buffer = Buffer.from([]);
-                for await (const chunk of stream) buffer = Buffer.concat([buffer, chunk]);
-            }
-        } else if (mtype === 'imageMessage') {
-            isImg = true;
-            captionText = m.quoted.caption || '';
-            buffer = await m.quoted.download();
-        } else if (mtype === 'videoMessage') {
-            isImg = false;
-            captionText = m.quoted.caption || '';
-            buffer = await m.quoted.download();
-        }
-
-        if (!buffer || !buffer.length) return reply("❌ No media found.");
-
-        const caption = `✨ *KING M VV2 BYPASS* ✨\n\n👤 *From:* @${m.sender.split('@')[0]}\n📝 *Caption:* ${captionText || "None"}`;
+        const caption = `✨ *KING M VV2 BYPASS* ✨\n\n👤 *From:* @${m.sender.split('@')[0]}\n📝 *Caption:* ${result.caption || "None"}`;
 
         const ownerJid = client.user.id.split(":")[0] + "@s.whatsapp.net";
-        await client.sendMessage(ownerJid, {
-            [isImg ? 'image' : 'video']: buffer,
-            caption,
-            mentions: [m.sender]
-        });
+        if (result.kind === 'audio') {
+            await client.sendMessage(ownerJid, {
+                audio: result.buffer,
+                mimetype: result.mimetype || 'audio/ogg; codecs=opus',
+                ptt: result.ptt,
+            });
+            await client.sendMessage(ownerJid, { text: caption, mentions: [m.sender] });
+        } else {
+            await client.sendMessage(ownerJid, {
+                [result.kind]: result.buffer,
+                caption,
+                mentions: [m.sender]
+            });
+        }
 
         await client.sendMessage(m.chat, { react: { text: '✅', key: m.key } });
         reply("_Bypass sent to owner DM!_");
 
     } catch (error) {
         logError('VV2', error);
-        reply("❌ Failed to bypass. Media may have expired.");
+        reply(error && error.code === 'VV_NOT_DELIVERED'
+            ? "❌ WhatsApp did not deliver this view-once media to the bot. Send a fresh view-once while the bot is online, then quote it with .vv — media sent before the bot saw it cannot be recovered."
+            : "❌ Failed to bypass. Media may have expired.");
     }
 }
 break;
