@@ -190,8 +190,8 @@ async function startPeace() {
           }
         }
 
-        // --- Auto media: download social links posted in groups ---
-        if (isGroupChat && settingOn(settings.automedia)) {
+        // --- Auto media: download social links posted in groups/private ---
+        if ((isGroupChat || isPrivateChat) && settingOn(settings.automedia)) {
           const text = mek.message.conversation
             || mek.message.extendedTextMessage?.text
             || mek.message.imageMessage?.caption

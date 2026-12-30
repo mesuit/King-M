@@ -2039,7 +2039,7 @@ case "automedia": {
         if(!Owner) throw NotOwner;
   const settings = await getSettings();
   const current = settings.automedia || 'off';
-  if (!text) return reply(`⬇️ Auto media download is currently *${current.toUpperCase()}*\nUsage: automedia on/off — TikTok, Instagram, Facebook, X, Pinterest and YouTube links posted in groups are downloaded automatically.`);
+  if (!text) return reply(`⬇️ Auto media download is currently *${current.toUpperCase()}*\nUsage: automedia on/off — TikTok, Instagram, Facebook, X, Pinterest and YouTube links posted in groups or private chats are downloaded automatically.`);
   if (!["on", "off"].includes(text)) return reply("Usage: automedia on/off");
   if (text === current) return reply(`✅ Auto media download is already *${text.toUpperCase()}*`);
   await updateSetting("automedia", text);
