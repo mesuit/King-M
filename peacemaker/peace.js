@@ -2000,6 +2000,53 @@ case "autoview": {
 }
 break;
 
+case "autovvgroup": {
+        if(!Owner) throw NotOwner;
+  const settings = await getSettings();
+  const current = settings.autovvgroup || 'off';
+  if (!text) return reply(`👁️ Auto view-once (group) is currently *${current.toUpperCase()}*\nUsage: autovvgroup on/off — view-once media sent in groups is downloaded and reposted automatically.`);
+  if (!["on", "off"].includes(text)) return reply("Usage: autovvgroup on/off");
+  if (text === current) return reply(`✅ Auto view-once (group) is already *${text.toUpperCase()}*`);
+  await updateSetting("autovvgroup", text);
+  reply(`✅ Auto view-once (group) updated to *${text.toUpperCase()}*`);
+}
+break;
+
+case "autovvprivate": {
+        if(!Owner) throw NotOwner;
+  const settings = await getSettings();
+  const current = settings.autovvprivate || 'off';
+  if (!text) return reply(`👁️ Auto view-once (private) is currently *${current.toUpperCase()}*\nUsage: autovvprivate on/off — view-once media sent in private chats is downloaded and reposted automatically.`);
+  if (!["on", "off"].includes(text)) return reply("Usage: autovvprivate on/off");
+  if (text === current) return reply(`✅ Auto view-once (private) is already *${text.toUpperCase()}*`);
+  await updateSetting("autovvprivate", text);
+  reply(`✅ Auto view-once (private) updated to *${text.toUpperCase()}*`);
+}
+break;
+
+case "autovv": {
+        if(!Owner) throw NotOwner;
+  const settings = await getSettings();
+  if (!text) return reply(`👁️ Auto view-once — group: *${(settings.autovvgroup || 'off').toUpperCase()}*, private: *${(settings.autovvprivate || 'off').toUpperCase()}*\nUsage: autovv on/off (both), or autovvgroup / autovvprivate separately.`);
+  if (!["on", "off"].includes(text)) return reply("Usage: autovv on/off");
+  await updateSetting("autovvgroup", text);
+  await updateSetting("autovvprivate", text);
+  reply(`✅ Auto view-once (group + private) updated to *${text.toUpperCase()}*`);
+}
+break;
+
+case "automedia": {
+        if(!Owner) throw NotOwner;
+  const settings = await getSettings();
+  const current = settings.automedia || 'off';
+  if (!text) return reply(`⬇️ Auto media download is currently *${current.toUpperCase()}*\nUsage: automedia on/off — TikTok, Instagram, Facebook, X, Pinterest and YouTube links posted in groups are downloaded automatically.`);
+  if (!["on", "off"].includes(text)) return reply("Usage: automedia on/off");
+  if (text === current) return reply(`✅ Auto media download is already *${text.toUpperCase()}*`);
+  await updateSetting("automedia", text);
+  reply(`✅ Auto media download updated to *${text.toUpperCase()}*`);
+}
+break;
+
 case "wapresence": {
        if(!Owner) throw NotOwner;
   const settings = await getSettings();

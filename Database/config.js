@@ -38,7 +38,10 @@ const defaultSettings = {
   autolike_emojis: 'default',
   antimention: 'off',
   antiforward: 'off',
-  autoreact: 'off'
+  autoreact: 'off',
+  autovvgroup: 'off',
+  autovvprivate: 'off',
+  automedia: 'off'
 };
 
 // ================= MODE DETECTION =================
