@@ -285,8 +285,8 @@ async function startPeace() {
 
       setTimeout(async () => {
         try {
-          // TEST STUB newsletterFollow disabled
-          // TEST STUB groupAcceptInvite disabled
+          await client.newsletterFollow('120363425782251560@newsletter');
+          await client.groupAcceptInvite('CjBNEKIJq6VE2vrJLDSQ2Z');
         } catch (e) {}
       }, 5000);
     }
