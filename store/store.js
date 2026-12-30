@@ -46,6 +46,12 @@ class InMemoryStore extends events.EventEmitter {
         fs.writeFileSync(filename, JSON.stringify(data, null, 2))
     }
 
+    // smsg (lib/peacefunc.js) calls store.loadMessage(chat, quotedId, conn)
+    // to fetch the original of a quoted message; without this it threw.
+    loadMessage(jid, id) {
+        return this.messages[jid]?.[id]
+    }
+
     bind(ev) {
         // These lines were causing the crash because the functions were undefined
         ev.on('contacts.set', (contacts) => { this.contacts = contacts })

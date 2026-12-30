@@ -5,8 +5,9 @@ const {
   fetchLatestBaileysVersion,
   jidDecode,
   getContentType,
-  jidNormalizedUser
-} = require("@whiskeysockets/baileys");
+  jidNormalizedUser,
+  Browsers
+} = require("wolfsocket");
 
 const pino = require("pino");
 const { Boom } = require("@hapi/boom");
@@ -44,7 +45,17 @@ async function startPeace() {
   const client = peaceConnect({
     version,
     logger: pino({ level: "silent" }),
-    browser: ["KING-M", "Safari", "5.1.7"],
+    // Android companion identity: WhatsApp withholds view-once media
+    // from web-class linked devices (quoted copies arrive with an
+    // empty mediaKey, so .vv can never download them). Connecting as
+    // Android makes view-once arrive with full content. The same
+    // session works under either identity — pair first, then run
+    // Android. Set BROWSER_IDENTITY=web to pair as web if Android
+    // pairing is rejected (e.g. some Business accounts), then switch
+    // back to Android and restart.
+    browser: process.env.BROWSER_IDENTITY === 'web'
+      ? Browsers.macOS('Chrome')
+      : Browsers.android('13'),
     auth: state,
     syncFullHistory: true,
   });
