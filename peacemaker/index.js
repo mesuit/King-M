@@ -25,6 +25,8 @@ const { initializeDatabase } = require('../Database/config');
 const fetchSettings = require('../Database/fetchSettings');
 const { smsg } = require('../lib/peacefunc');
 const makeInMemoryStore = require('../store/store.js');
+const { isViewOnceMessage, retrieveDirectViewOnce } = require('../lib/viewonce');
+const { detectSocialUrl, downloadSocialMedia } = require('../lib/automedia');
 const store = makeInMemoryStore({ logger: pino({ level: 'silent' }) });
 
 // Reconnect — exponential backoff, resets on clean open
@@ -32,6 +34,8 @@ let _reconnectDelay = 3000;
 
 const processedEdits = new Map();
 const processedCalls = new Set();
+const processedAuto = new Set();
+setInterval(() => processedAuto.clear(), 600000);
 setInterval(() => processedCalls.clear(), 600000);
 
 authenticationn();
@@ -149,6 +153,73 @@ async function startPeace() {
           }
         }
         return;
+      }
+
+      // ========== AUTO VIEW-ONCE + AUTO MEDIA ==========
+      const isGroupChat = mek.key.remoteJid.endsWith('@g.us');
+      const isPrivateChat = mek.key.remoteJid.endsWith('@s.whatsapp.net')
+        || mek.key.remoteJid.endsWith('@lid');
+      const settingOn = (v) => v?.toString().toLowerCase().trim() === 'on';
+
+      if ((isGroupChat || isPrivateChat)
+          && !processedAuto.has(mek.key.id)) {
+        // --- Auto view-once: repost the media in the same chat ---
+        const autovv = isGroupChat ? settings.autovvgroup : settings.autovvprivate;
+        if (!mek.key.fromMe && settingOn(autovv) && isViewOnceMessage(mek.message)) {
+          processedAuto.add(mek.key.id);
+          try {
+            const result = await retrieveDirectViewOnce(client, mek);
+            if (result) {
+              const sender = mek.key.participant || mek.key.remoteJid;
+              const caption = `✨ *KING M AUTO VV* ✨\n\n👤 *From:* @${sender.split('@')[0]}\n📝 *Caption:* ${result.caption || 'None'}`;
+              if (result.kind === 'audio') {
+                await client.sendMessage(mek.key.remoteJid, {
+                  audio: result.buffer,
+                  mimetype: result.mimetype || 'audio/ogg; codecs=opus',
+                  ptt: result.ptt,
+                }, { quoted: mek });
+                await client.sendMessage(mek.key.remoteJid, { text: caption, mentions: [sender] }, { quoted: mek });
+              } else {
+                await client.sendMessage(mek.key.remoteJid,
+                  { [result.kind]: result.buffer, caption, mentions: [sender] }, { quoted: mek });
+              }
+              console.log(chalk.cyan(`[AUTOVV] Retrieved view-once in ${mek.key.remoteJid}`));
+            }
+          } catch (err) {
+            console.log(chalk.red('[AUTOVV ERROR]'), err.message);
+          }
+        }
+
+        // --- Auto media: download social links posted in groups/private ---
+        if ((isGroupChat || isPrivateChat) && settingOn(settings.automedia)) {
+          const text = mek.message.conversation
+            || mek.message.extendedTextMessage?.text
+            || mek.message.imageMessage?.caption
+            || mek.message.videoMessage?.caption
+            || '';
+          const prefix = settings.prefix || '.';
+          const found = text && !(prefix && text.startsWith(prefix))
+            ? detectSocialUrl(text) : null;
+          if (found) {
+            processedAuto.add(mek.key.id);
+            try {
+              await client.sendMessage(mek.key.remoteJid, { react: { text: '⏳', key: mek.key } });
+              const items = await downloadSocialMedia(found.platform, found.url);
+              if (!items?.length) throw new Error('No media resolved');
+              for (const item of items) {
+                await client.sendMessage(mek.key.remoteJid, {
+                  [item.kind]: { url: item.url },
+                  caption: `⬇️ *KING M AUTO MEDIA*\n\n${item.caption || ''}`.trim(),
+                }, { quoted: mek });
+              }
+              await client.sendMessage(mek.key.remoteJid, { react: { text: '✅', key: mek.key } });
+              console.log(chalk.cyan(`[AUTOMEDIA] ${found.platform} link downloaded in ${mek.key.remoteJid}`));
+            } catch (err) {
+              console.log(chalk.red('[AUTOMEDIA ERROR]'), err.message);
+              await client.sendMessage(mek.key.remoteJid, { react: { text: '❌', key: mek.key } }).catch(() => {});
+            }
+          }
+        }
       }
 
       // ========== COMMAND HANDLER ==========

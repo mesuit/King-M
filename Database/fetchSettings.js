@@ -42,6 +42,9 @@ async function fetchSettings() {
     chatbot: data.chatbot,
     antimention: data.antimention,
     antiforward: data.antiforward,
+    autovvgroup: data.autovvgroup,
+    autovvprivate: data.autovvprivate,
+    automedia: data.automedia,
   };
   _cacheTime = now;
   return _cache;
